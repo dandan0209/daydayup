@@ -145,7 +145,7 @@ var TMAP_KEY = '请到腾讯位置服务官网申请自己的key并替换此占�
     <b>证据分两类：</b>刊名地名/高校名 <b>179</b> 种；官网域名（高校 / 社科院 / 学会 / 部委）<b>322</b> 种。点期刊行可看具体依据和官网。<br>
     <b>圈层：</b>a 一类权威／b 一类／c 二类／d 三类／e 北大核心差集（283 种，占全表 32%）。<br>
     <b>集中度：</b>基尼 0.678、HHI 0.159、首位度 2.95、京沪占比 48.1%、前 3 城 54.7%、前 5 城 64.1%。<br>
-    <b>空间分布图（第⑤视图）：</b>底图用腾讯地图 GL JS（城市级 GCJ-02 近似坐标）。点＝城市（圆点按期刊数平方根缩放并封顶 44px，颜色取该城市占比最高的圈层，含灰色 e）；线＝同学科期刊在两城<b>共现</b>，不等于实际人员或资源流动；面＝该区域有期刊城市的<b>坐标凸包</b>，非行政边界，且随上方筛选实时重算。点圆点看城市期刊，点刊名看归属依据；点/线/面可单独开关。地图脚本需联网加载，断网时四个表格视图照常可用。<br>
+    <b>空间分布图（第⑤视图）：</b>两种模式自动切换——<b>①公开版（无 Key）</b>：内嵌 SVG 坐标散点示意图，横轴经度、纵轴纬度线性投影，只画点/线/面，<b>不含国界、行政边界与底图瓦片</b>，打开即见、离线可用；<b>②配置腾讯地图 Key 后</b>：自动切换为腾讯地图 GL JS 真实底图（城市级 GCJ-02 近似坐标）。点＝城市（圆点按期刊数平方根缩放并封顶，颜色取该城市占比最高的圈层，含灰色 e）；线＝同学科期刊在两城<b>共现</b>，不等于实际人员或资源流动；面＝该区域有期刊城市的<b>坐标凸包</b>，非行政边界，且随上方筛选实时重算。点圆点看城市期刊，点刊名看归属依据；点/线/面可单独开关。<br>
     <b>未做的部分：</b>数据无年份字段，因此不呈现时间演变；不把"城市共现"写成"资源流动"等因果结论。
   </div>
 </details>
@@ -359,6 +359,108 @@ $('btnCsv').onclick=function(){
 // ================= 空间分布图（腾讯地图 GL JS · 代理模式）=================
 var map=null,mapReady=false,cityMarkers=null,lineLayer=null,polyLayer=null;
 var layerOn={point:true,line:true,poly:true};
+var svgMode=false,svgW=980,svgH=560;
+var SVGNS='http://www.w3.org/2000/svg';
+var proj={lng0:74,lng1:129,lat0:17,lat1:51};
+function xy(lng,lat){
+  return [
+    Math.max(14,Math.min(svgW-14,(lng-proj.lng0)/(proj.lng1-proj.lng0)*svgW)),
+    Math.max(14,Math.min(svgH-14,(proj.lat1-lat)/(proj.lat1-proj.lat0)*svgH))
+  ];
+}
+function el(tag,attrs){
+  var e=document.createElementNS(SVGNS,tag);
+  for(var k in attrs){if(attrs[k]!=null)e.setAttribute(k,attrs[k]);}
+  return e;
+}
+function initSvgMap(){
+  if(mapReady)return;
+  svgMode=true;mapReady=true;
+  var box=$('map');
+  var svg=el('svg',{width:'100%',height:'100%',viewBox:'0 0 '+svgW+' '+svgH,
+    preserveAspectRatio:'xMidYMid meet',style:'position:absolute;left:0;top:0;z-index:1'});
+  var grid=el('g',{id:'svgGrid'});
+  var lng,lat,x,y,t;
+  for(lng=80;lng<=125;lng+=5){
+    x=xy(lng,35)[0];
+    grid.appendChild(el('line',{x1:x,y1:0,x2:x,y2:svgH,stroke:'#D9E1E7','stroke-width':0.6,'stroke-dasharray':'3 4'}));
+    t=el('text',{x:x+3,y:svgH-6,'font-size':9,fill:'#9AA6AF'});t.textContent=lng+'\u00b0E';grid.appendChild(t);
+  }
+  for(lat=20;lat<=50;lat+=5){
+    y=xy(120,lat)[1];
+    grid.appendChild(el('line',{x1:0,y1:y,x2:svgW,y2:y,stroke:'#D9E1E7','stroke-width':0.6,'stroke-dasharray':'3 4'}));
+    t=el('text',{x:4,y:y-3,'font-size':9,fill:'#9AA6AF'});t.textContent=lat+'\u00b0N';grid.appendChild(t);
+  }
+  svg.appendChild(grid);
+  svg.appendChild(el('g',{id:'svgPoly'}));
+  svg.appendChild(el('g',{id:'svgLine'}));
+  svg.appendChild(el('g',{id:'svgPoint'}));
+  t=el('text',{x:svgW-10,y:18,'text-anchor':'end','font-size':10,fill:'#7F8B95'});
+  t.textContent='\u5750\u6807\u6563\u70b9\u793a\u610f\u56fe \u00b7 \u975e\u6807\u51c6\u5730\u56fe \u00b7 \u65e0\u56fd\u754c\u4e0e\u884c\u653f\u8fb9\u754c';
+  svg.appendChild(t);
+  box.insertBefore(svg,box.firstChild);
+  $('mapLegendRows').innerHTML=['a','b','c','d','e'].map(function(k){
+    return '<span class="tag" style="background:'+(LC[k]||'#888')+'"></span>'+esc(LV[k]||k)+'　';
+  }).join('');
+  [['mPoint','point'],['mLine','line'],['mPoly','poly']].forEach(function(p){
+    $(p[0]).onclick=function(){
+      layerOn[p[1]]=!layerOn[p[1]];
+      this.classList.toggle('on',layerOn[p[1]]);
+      applySvgLayers();
+    };
+  });
+  $('mReset').onclick=function(){hideMapInfo();};
+}
+function applySvgLayers(){
+  if(!svgMode)return;
+  var a=$('svgPoly'),b=$('svgLine'),c=$('svgPoint');
+  if(a)a.style.display=layerOn.poly?'':'none';
+  if(b)b.style.display=layerOn.line?'':'none';
+  if(c)c.style.display=layerOn.point?'':'none';
+}
+function renderSvgMap(cities,src){
+  var gp=$('svgPoly'),gl=$('svgLine'),gpt=$('svgPoint');
+  if(!gp||!gl||!gpt)return;
+  gp.innerHTML='';gl.innerHTML='';gpt.innerHTML='';
+  D.regions.forEach(function(r,i){
+    var inReg=cities.filter(function(c){return c.region===r.region;});
+    var pts=inReg.map(function(c){var b=CITY[c.city]||c;return [b.lng,b.lat];});
+    var hull=convexHull(pts);
+    if(hull.length<3)return;
+    var col=RCOL[r.region]||'#D4AF37';
+    var d=hull.map(function(p,i){var q=xy(p[0],p[1]);return (i?'L':'M')+q[0].toFixed(1)+' '+q[1].toFixed(1);}).join(' ')+'Z';
+    var pg=el('path',{d:d,fill:col,'fill-opacity':0.11,stroke:col,'stroke-width':1.2,'stroke-opacity':0.5,style:'cursor:pointer'});
+    var cnt=inReg.reduce(function(s,c){return s+c.count;},0);
+    pg.onclick=function(){showMapInfo('<b>'+esc(r.region)+'</b> \u00b7 \u5f53\u524d\u7b5b\u9009\u4e0b '+cnt+
+      ' \u79cd\u671f\u520a<br><span style="color:#6B7480">\u591a\u8fb9\u5f62\u7531\u8be5\u533a\u57df\u6709\u671f\u520a\u57ce\u5e02\u5750\u6807\u51f8\u5305\u8fde\u6210\uff0c\u53cd\u6620\u5206\u5e03\u8303\u56f4\uff0c\u975e\u884c\u653f\u8fb9\u754c\u3002</span>');};
+    gp.appendChild(pg);
+  });
+  var names={};cities.forEach(function(c){names[c.city]=1;});
+  var ls=D.lines.filter(function(l){return names[l.a]&&names[l.b];});
+  ls.forEach(function(l){
+    var a=xy(l.alng,l.alat),b=xy(l.blng,l.blat);
+    var ln=el('line',{x1:a[0],y1:a[1],x2:b[0],y2:b[1],stroke:'#1F4E79','stroke-width':1.4,'stroke-opacity':0.42,style:'cursor:pointer'});
+    ln.onclick=function(){showMapInfo('<b>\u5b66\u79d1\u5171\u73b0</b><br>'+esc(l.a)+' \u2194 '+esc(l.b)+'<br>\u540c\u5b66\u79d1\uff1a'+esc(l.disc)+
+      '<br><span style="color:#6B7480">\u5171\u73b0\uff1d\u4e24\u57ce\u90fd\u6709\u8be5\u5b66\u79d1\u671f\u520a\uff0c\u4e0d\u7b49\u4e8e\u5b9e\u9645\u4eba\u5458\u6216\u8d44\u6e90\u6d41\u52a8\u3002</span>');};
+    gl.appendChild(ln);
+  });
+  cities.forEach(function(c){
+    var b=CITY[c.city]||c,p=xy(b.lng,b.lat);
+    var r=Math.max(6,Math.min(22,6+Math.sqrt(c.count)*1.5));
+    var dot=el('circle',{cx:p[0],cy:p[1],r:r,fill:topLevel(c.levels),'fill-opacity':0.88,stroke:'#fff','stroke-width':2,style:'cursor:pointer'});
+    dot.onclick=function(){showMapCity(c.city);};
+    var tt=el('title');tt.textContent=c.city+' '+c.count+' \u79cd';dot.appendChild(tt);
+    gpt.appendChild(dot);
+    if(c.count>=14){
+      var lb=el('text',{x:p[0]+r+3,y:p[1]+3,'font-size':10,fill:'#2A3138'});
+      lb.textContent=c.city+' '+c.count;gpt.appendChild(lb);
+    }
+  });
+  applySvgLayers();
+  hideMapInfo();
+  $('mapNote').innerHTML='<b>\u5750\u6807\u6563\u70b9\u793a\u610f\u56fe</b>\uff08\u65e0 Key \u964d\u7ea7\u7248\uff09\uff1a\u6a2a\u8f74\u7ecf\u5ea6\u3001\u7eb5\u8f74\u7eac\u5ea6\u7ebf\u6027\u6295\u5f71\uff0c<b>\u4e0d\u542b\u56fd\u754c\u3001\u884c\u653f\u8fb9\u754c\u6216\u5e95\u56fe\u74e6\u7247</b>\uff0c\u4ec5\u8868\u8fbe\u57ce\u5e02\u7684\u76f8\u5bf9\u65b9\u4f4d\u4e0e\u5206\u5e03\u3002\u5f53\u524d\u7b5b\u9009\u4e0b '+cities.length+
+    ' \u5ea7\u57ce\u5e02 / '+src.length+' \u79cd\u53ef\u5b9a\u4f4d\u671f\u520a\uff08\u5206\u6bcd 501\uff09\u3002\u70b9\u8272\uff1d\u5360\u6bd4\u6700\u9ad8\u5708\u5c42\uff08\u542b\u7070\u8272 e\uff09\uff0c\u70b9\u8d8a\u5927\u671f\u520a\u8d8a\u591a\uff1b\u6de1\u8272\u9762\uff1d\u533a\u57df\u57ce\u5e02\u5750\u6807\u51f8\u5305\uff1b\u8fde\u7ebf\uff1d\u540c\u5b66\u79d1\u5171\u73b0\uff0c<b>\u4e0d\u7b49\u4e8e\u5b9e\u9645\u4ea4\u6d41</b>\u3002\u5982\u9700\u6807\u51c6\u5e95\u56fe\uff0c\u53ef\u5728 index.html \u914d\u7f6e\u817e\u8baf\u5730\u56fe Key\u3002';
+}
 var mapSrc=[];
 var CITY={};D.cities.forEach(function(c){CITY[c.city]=c;});
 var RCOL={'华北':'#C0392B','华东':'#2874A6','华中':'#8E44AD','华南':'#117A65',
@@ -367,11 +469,11 @@ var MAP_CENTER=[34.5,108.5],MAP_ZOOM=4.6;
 function initMap(){
   if(mapReady)return;
   if(typeof TMAP_KEY!=='undefined' && TMAP_KEY.indexOf('请到')>=0){
-    $('mapNote').innerHTML='<b>地图尚未启用</b>：本页表格视图与全部数据可正常使用；地图视图需在 index.html 中配置腾讯地图 Key 后启用。';
+    initSvgMap();
     return;
   }
   if(typeof TMap==='undefined'){
-    $('mapNote').innerHTML='<b>地图脚本未加载</b>（需联网加载腾讯地图）。表格四个视图不受影响；联网后刷新重试即可。';
+    initSvgMap();
     return;
   }
   mapReady=true;
@@ -468,6 +570,7 @@ function renderMap(){
   });
   var cities=Object.keys(cm).map(function(k){return cm[k];});
   window._mapCities=cities;
+  if(svgMode){renderSvgMap(cities,src);return;}
   // 面：按当前筛选下的城市坐标重新算凸包，不是固定圆
   if(polyLayer){polyLayer.setMap(null);polyLayer=null;}
   var pstyles={},pg=[];
